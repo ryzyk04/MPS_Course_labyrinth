@@ -14,7 +14,8 @@ void Application::update()
     const uint32_t now = Hardware::millis();
     const Action action = node_.update();
     if (action == Action::NewGame) {
-        game_.start(node_.status().seed, Difficulty(node_.status().difficulty));
+        game_.start(node_.status().round.seed, Difficulty(node_.status().round.difficulty));
+        node_.ready();
         keys_.reset();
     } else if (action == Action::Halt) {
         game_.stop();
@@ -34,6 +35,7 @@ void Application::update()
         }
     }
     display_.update(game_, now);
+    node_.sync();
 }
 
 } // namespace Labyrinth

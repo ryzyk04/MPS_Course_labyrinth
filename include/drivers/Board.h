@@ -16,9 +16,7 @@ void debugMove(uint8_t x, uint8_t y);
 void beginMatrix();
 void showFrame(const uint8_t rows[8]);
 
-void beginTwi(uint8_t address);
-void publishStatus(const uint8_t *packet);
-bool takeCommand(uint8_t *packet);
+void prepareTwi();
 
 } // namespace Hardware
 } // namespace Labyrinth
