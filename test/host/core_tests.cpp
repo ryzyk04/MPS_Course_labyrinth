@@ -266,55 +266,66 @@ void protocolAndNode()
     Mock::reset();
     Node node;
     node.begin();
-    CHECK(Mock::address == 0x12 && Mock::status().state == ModuleBus::WAITING);
-    node.smallError(); node.solved();
-    CHECK(Mock::status().state == ModuleBus::WAITING);
+    auto advance = [&]() {
+        Mock::pump();
+        const Action action = node.update();
+        if (action == Action::NewGame) { node.ready(); }
+        node.sync();
+        return action;
+    };
+    CHECK(Mock::address == 0x12 && Mock::status().state == TestBus::WAITING);
+    node.smallError(); node.sync(); node.solved(); node.sync();
+    CHECK(Mock::status().state == TestBus::WAITING);
     Mock::deliver(UINT64_MAX, 9999, 2);
-    CHECK(node.update() == Action::NewGame);
+    CHECK(advance() == Action::NewGame);
     CHECK(Mock::status().round == UINT64_MAX && Mock::status().seed == 9999);
-    node.smallError();
+    node.smallError(); node.sync();
     Mock::deliver(UINT64_MAX, 0, 0);
-    CHECK(node.update() == Action::None);
+    CHECK(advance() == Action::None);
     CHECK(Mock::status().errors == 1 && Mock::status().seed == 9999);
-    Mock::deliver(1, 0, 0, ModuleBus::GENERATE, ModuleBus::SIMON);
-    CHECK(node.update() == Action::None);
+    Mock::deliver(1, 0, 0, TestBus::GENERATE, TestBus::SIMON);
+    CHECK(advance() == Action::None);
 
-    for (uint16_t bit = 0; bit < 160; ++bit) {
+    for (uint16_t bit = 0; bit < TestBus::FRAME_SIZE * 8; ++bit) {
         Mock::deliver(1);
         Mock::commands.back()[bit / 8] ^= 1U << (bit % 8);
-        CHECK(node.update() == Action::None);
+        CHECK(advance() == Action::None);
     }
     Mock::deliver(1, 10000);
-    CHECK(node.update() == Action::None);
+    CHECK(advance() == Action::None);
     Mock::deliver(1, 0, 3);
-    CHECK(node.update() == Action::None);
+    CHECK(advance() == Action::None);
     Mock::deliver(0);
-    CHECK(node.update() == Action::None);
-    Mock::deliver(1, 0, 0, ModuleBus::STOP);
-    CHECK(node.update() == Action::None);
-    Mock::deliver(UINT64_MAX, 0, 0, ModuleBus::STOP);
-    CHECK(node.update() == Action::Halt);
-    node.solved(); node.smallError();
-    CHECK(Mock::status().state == ModuleBus::STOPPED && Mock::status().errors == 1);
+    CHECK(advance() == Action::None);
+    Mock::deliver(1, 0, 0, TestBus::STOP);
+    CHECK(advance() == Action::None);
+    Mock::deliver(UINT64_MAX, 0, 0, TestBus::STOP);
+    CHECK(advance() == Action::Halt);
+    node.solved(); node.sync(); node.smallError(); node.sync();
+    CHECK(Mock::status().state == TestBus::STOPPED && Mock::status().errors == 1);
     Mock::deliver(UINT64_MAX);
-    CHECK(node.update() == Action::None);
+    CHECK(advance() == Action::None);
 
     Mock::deliver(1);
-    CHECK(node.update() == Action::NewGame);
-    for (uint32_t i = 0; i < 65537; ++i) { node.smallError(); }
+    CHECK(advance() == Action::None);
+    Mock::deliver(0, 0, 0, TestBus::RESET);
+    CHECK(advance() == Action::Halt);
+    Mock::deliver(1);
+    CHECK(advance() == Action::NewGame);
+    for (uint32_t i = 0; i < 65537; ++i) { node.smallError(); node.sync(); }
     CHECK(Mock::status().errors == UINT16_MAX);
-    node.solved(); node.smallError();
-    CHECK(Mock::status().state == ModuleBus::SOLVED && Mock::status().errors == UINT16_MAX);
-    Mock::deliver(0, 0, 0, ModuleBus::RESET);
-    CHECK(node.update() == Action::Halt);
+    node.solved(); node.sync(); node.smallError(); node.sync();
+    CHECK(Mock::status().state == TestBus::SOLVED && Mock::status().errors == UINT16_MAX);
+    Mock::deliver(0, 0, 0, TestBus::RESET);
+    CHECK(advance() == Action::Halt);
     CHECK(Mock::status().round == 0 && Mock::status().errors == 0);
-    CHECK(node.update() == Action::None);
+    CHECK(advance() == Action::None);
 
-    ModuleBus::Frame frame;
-    CHECK(!ModuleBus::decode(nullptr, 20, frame));
+    TestBus::Frame frame;
+    CHECK(!TestBus::decode(nullptr, TestBus::FRAME_SIZE, frame));
     for (size_t size = 0; size < 40; ++size) {
-        if (size == 20) { continue; }
-        CHECK(!ModuleBus::decode(Mock::reply.data(), size, frame));
+        if (size == TestBus::FRAME_SIZE) { continue; }
+        CHECK(!TestBus::decode(Mock::reply.data(), size, frame));
     }
 }
 
@@ -325,10 +336,10 @@ void integration()
         Application app;
         app.begin();
         app.update();
-        CHECK(Mock::status().state == ModuleBus::WAITING && Mock::difficulty == 0);
+        CHECK(Mock::status().state == TestBus::WAITING && Mock::difficulty == 0);
         Mock::deliver(index + 1, index % 9, index / 9);
         app.update();
-        CHECK(Mock::status().state == ModuleBus::PLAYING);
+        CHECK(Mock::status().state == TestBus::PLAYING);
         const auto &maze = originalMazes[index];
         const auto path = route(index, maze.fx, maze.fy);
         for (Direction direction : path) {
@@ -337,19 +348,19 @@ void integration()
             app.update();
             ++Mock::now;
         }
-        CHECK(Mock::status().state == ModuleBus::SOLVED && Mock::status().errors == 0);
+        CHECK(Mock::status().state == TestBus::SOLVED && Mock::status().errors == 0);
         Mock::now += 2000;
         app.update();
         CHECK(std::all_of(Mock::rows.begin(), Mock::rows.end(), [](uint8_t b) { return b == 255; }));
         Mock::deliver(index + 1, 9999, 0);
         app.update();
-        CHECK(Mock::status().state == ModuleBus::SOLVED);
-        Mock::deliver(index + 1, 0, 0, ModuleBus::STOP);
+        CHECK(Mock::status().state == TestBus::SOLVED);
+        Mock::deliver(index + 1, 0, 0, TestBus::STOP);
         app.update();
-        CHECK(Mock::status().state == ModuleBus::STOPPED && Mock::difficulty == 0);
-        Mock::deliver(0, 0, 0, ModuleBus::RESET);
+        CHECK(Mock::status().state == TestBus::SOLVED && Mock::difficulty != 0);
+        Mock::deliver(0, 0, 0, TestBus::RESET);
         app.update();
-        CHECK(Mock::status().state == ModuleBus::WAITING && Mock::status().round == 0);
+        CHECK(Mock::status().state == TestBus::WAITING && Mock::status().round == 0);
     }
 
     Mock::reset();
@@ -376,7 +387,7 @@ void integration()
 void interruptAnimation()
 {
     for (uint32_t elapsed : {0, 199, 200, 399, 1599}) {
-        for (uint8_t operation : {ModuleBus::STOP, ModuleBus::RESET, ModuleBus::GENERATE}) {
+        for (uint8_t operation : {TestBus::STOP, TestBus::RESET, TestBus::GENERATE}) {
             Mock::reset();
             Application app;
             app.begin();
@@ -389,17 +400,19 @@ void interruptAnimation()
                 Mock::buttons = 1U << uint8_t(direction);
                 app.update();
             }
-            CHECK(Mock::status().state == ModuleBus::SOLVED);
+            CHECK(Mock::status().state == TestBus::SOLVED);
             Mock::buttons = 0;
             Mock::now = elapsed;
-            Mock::deliver(operation == ModuleBus::GENERATE ? 2 : 1, 5, 0, operation);
+            Mock::deliver(operation == TestBus::GENERATE ? 2 : 1, 5, 0, operation);
             app.update();
-            if (operation == ModuleBus::GENERATE) {
-                CHECK(Mock::status().state == ModuleBus::PLAYING && Mock::status().round == 2);
+            if (operation == TestBus::STOP) {
+                CHECK(Mock::status().state == TestBus::SOLVED);
+            } else if (operation == TestBus::GENERATE) {
+                CHECK(Mock::status().state == TestBus::PLAYING && Mock::status().round == 2);
                 CHECK(Mock::rows[7] == 0x80); // Старт (0,0) новой схемы.
             } else {
                 CHECK(Mock::status().state ==
-                    (operation == ModuleBus::RESET ? ModuleBus::WAITING : ModuleBus::STOPPED));
+                    (operation == TestBus::RESET ? TestBus::WAITING : TestBus::STOPPED));
                 CHECK(Mock::difficulty == 0 && !Mock::alert);
                 CHECK(std::all_of(Mock::rows.begin(), Mock::rows.end(),
                                  [](uint8_t value) { return value == 0; }));

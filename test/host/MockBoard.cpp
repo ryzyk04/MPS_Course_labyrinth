@@ -9,26 +9,11 @@ namespace Hardware {
 void beginBoard() {}
 void beginClock() {}
 void beginMatrix() {}
-uint32_t millis() { return Mock::now; }
+uint32_t millis() { Mock::pump(); return Mock::now; }
 uint32_t micros() { return Mock::now * 1000; }
 uint8_t readButtons() { return Mock::buttons; }
 void debugMove(uint8_t, uint8_t) {}
-void beginTwi(uint8_t address) { Mock::address = address; }
-
-void publishStatus(const uint8_t *packet)
-{
-    std::copy(packet, packet + ModuleBus::FRAME_SIZE, Mock::reply.begin());
-}
-
-bool takeCommand(uint8_t *packet)
-{
-    if (Mock::commands.empty()) {
-        return false;
-    }
-    std::copy(Mock::commands.front().begin(), Mock::commands.front().end(), packet);
-    Mock::commands.pop_front();
-    return true;
-}
+void prepareTwi() { Mock::address = 0x12; }
 
 void setIndicators(uint8_t difficultyMask, bool alert)
 {
