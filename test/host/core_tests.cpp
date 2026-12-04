@@ -218,7 +218,7 @@ void displayAndWrap()
     Display display;
     uint8_t rows[8];
     display.update(game, 0);
-    CHECK(Mock::frameCalls == 1 && Mock::difficulty == 0 && !Mock::alert);
+    CHECK(Mock::frameCalls == 1 && !Mock::alert);
     display.update(game, 1);
     CHECK(Mock::frameCalls == 1);
 
@@ -234,7 +234,6 @@ void displayAndWrap()
         renderFrame(game, 600, rows);
         CHECK(!(rows[7 - maze.fy] & (0x80 >> maze.fx)));
         display.update(game, 300);
-        CHECK(Mock::difficulty == 1U << maze.difficulty);
     }
 
     const uint32_t start = UINT32_MAX - 50;
@@ -257,7 +256,7 @@ void displayAndWrap()
     CHECK(game.alertActive(start + 189) && !game.alertActive(start + 190));
     game.stop();
     display.update(game, start + 191);
-    CHECK(!Mock::alert && Mock::difficulty == 0);
+    CHECK(!Mock::alert);
     CHECK(std::all_of(Mock::rows.begin(), Mock::rows.end(), [](uint8_t value) { return value == 0; }));
 }
 
@@ -336,7 +335,7 @@ void integration()
         Application app;
         app.begin();
         app.update();
-        CHECK(Mock::status().state == TestBus::WAITING && Mock::difficulty == 0);
+        CHECK(Mock::status().state == TestBus::WAITING);
         Mock::deliver(index + 1, index % 9, index / 9);
         app.update();
         CHECK(Mock::status().state == TestBus::PLAYING);
@@ -357,7 +356,7 @@ void integration()
         CHECK(Mock::status().state == TestBus::SOLVED);
         Mock::deliver(index + 1, 0, 0, TestBus::STOP);
         app.update();
-        CHECK(Mock::status().state == TestBus::SOLVED && Mock::difficulty != 0);
+        CHECK(Mock::status().state == TestBus::SOLVED);
         Mock::deliver(0, 0, 0, TestBus::RESET);
         app.update();
         CHECK(Mock::status().state == TestBus::WAITING && Mock::status().round == 0);
@@ -413,7 +412,7 @@ void interruptAnimation()
             } else {
                 CHECK(Mock::status().state ==
                     (operation == TestBus::RESET ? TestBus::WAITING : TestBus::STOPPED));
-                CHECK(Mock::difficulty == 0 && !Mock::alert);
+                CHECK(!Mock::alert);
                 CHECK(std::all_of(Mock::rows.begin(), Mock::rows.end(),
                                  [](uint8_t value) { return value == 0; }));
             }

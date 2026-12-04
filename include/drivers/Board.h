@@ -10,7 +10,8 @@ void beginClock();
 uint32_t millis();
 uint32_t micros();
 uint8_t readButtons();
-void setIndicators(uint8_t difficultyMask, bool alert);
+// Один WS2812 на D7: красный при столкновении, иначе выключен.
+void setAlert(bool alert);
 void debugMove(uint8_t x, uint8_t y);
 
 void beginMatrix();

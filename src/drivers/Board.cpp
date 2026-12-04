@@ -19,13 +19,12 @@ void beginBoard()
 {
     DDRD &= uint8_t(~0x3C); // D2..D5 — кнопки с подтяжками.
     PORTD |= 0x3C;
-    DDRD |= _BV(PD6) | _BV(PD7);
-    PORTD &= uint8_t(~(_BV(PD6) | _BV(PD7)));
+    PORTD &= uint8_t(~_BV(PD7));
+    DDRD |= _BV(PD7); // D7 — DIN одного WS2812 ошибки.
 
-    // D8 — сложность, D12 — столкновение. D10/D11/D13 — MAX7219.
-    PORTB = (PORTB & uint8_t(~0x3D)) | _BV(PB2);
-    DDRB |= 0x3D;
-    setIndicators(0, false);
+    // MAX7219: D8 — DIN, D9 — CS, D10 — CLK.
+    PORTB = (PORTB & uint8_t(~0x07)) | _BV(PB1);
+    DDRB |= 0x07;
 
     UCSR0A = 0;
     UBRR0H = 0;
@@ -37,16 +36,6 @@ void beginBoard()
 uint8_t readButtons()
 {
     return uint8_t((~PIND >> 2) & 0x0F);
-}
-
-void setIndicators(uint8_t difficultyMask, bool alert)
-{
-    const uint8_t portD = ((difficultyMask & 1) ? _BV(PD6) : 0) |
-                          ((difficultyMask & 2) ? _BV(PD7) : 0);
-    const uint8_t portB = ((difficultyMask & 4) ? _BV(PB0) : 0) |
-                          (alert ? _BV(PB4) : 0);
-    PORTD = (PORTD & uint8_t(~(_BV(PD6) | _BV(PD7)))) | portD;
-    PORTB = (PORTB & uint8_t(~(_BV(PB0) | _BV(PB4)))) | portB;
 }
 
 void debugMove(uint8_t x, uint8_t y)

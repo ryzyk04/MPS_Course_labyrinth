@@ -22,15 +22,15 @@ inline std::vector<std::pair<uint8_t, uint8_t>> frames;
 void portChanged(uint8_t value)
 {
     if (capture) {
-        if ((previous & _BV(PB2)) && !(value & _BV(PB2))) {
+        if ((previous & _BV(PB1)) && !(value & _BV(PB1))) {
             shifted = 0;
             bits = 0;
         }
-        if (!(value & _BV(PB2)) && !(previous & _BV(PB5)) && (value & _BV(PB5))) {
-            shifted = uint16_t(shifted << 1) | bool(value & _BV(PB3));
+        if (!(value & _BV(PB1)) && !(previous & _BV(PB2)) && (value & _BV(PB2))) {
+            shifted = uint16_t(shifted << 1) | bool(value & _BV(PB0));
             ++bits;
         }
-        if (!(previous & _BV(PB2)) && (value & _BV(PB2))) {
+        if (!(previous & _BV(PB1)) && (value & _BV(PB1))) {
             CHECK(bits == 16);
             frames.emplace_back(shifted >> 8, shifted & 0xFF);
         }
@@ -49,35 +49,25 @@ void board()
     PORTB = 0;
     beginBoard();
     CHECK((DDRD & 0x3C) == 0 && (PORTD & 0x3C) == 0x3C);
-    CHECK((DDRD & 0xC0) == 0xC0);
-    CHECK((DDRB & 0x3D) == 0x3D);
-    CHECK((PORTB & 0x3D) == _BV(PB2));
+    CHECK((DDRD & 0xC0) == _BV(PD7));
+    CHECK(!(PORTD & _BV(PD7)));
+    CHECK(DDRB == 0x07);
+    CHECK(PORTB == _BV(PB1));
     CHECK(UBRR0L == 103 && UBRR0H == 0 && UCSR0B == _BV(TXEN0));
 
     for (uint8_t mask = 0; mask < 16; ++mask) {
         PIND = uint8_t(~(mask << 2));
         CHECK(readButtons() == mask);
     }
-    for (uint8_t mask = 0; mask < 8; ++mask) {
-        for (bool alert : {false, true}) {
-            PORTB |= _BV(PB2) | _BV(PB3) | _BV(PB5);
-            setIndicators(mask, alert);
-            CHECK(bool(PORTD & _BV(PD6)) == bool(mask & 1));
-            CHECK(bool(PORTD & _BV(PD7)) == bool(mask & 2));
-            CHECK(bool(PORTB & _BV(PB0)) == bool(mask & 4));
-            CHECK(bool(PORTB & _BV(PB4)) == alert);
-            CHECK((PORTD & 0x3C) == 0x3C);
-            CHECK((PORTB & 0x2C) == 0x2C); // Пины матрицы сохранены.
-        }
-    }
+
 }
 
 void matrix()
 {
     Host::capture = false;
-    PORTB |= _BV(PB2);
-    PORTB &= uint8_t(~_BV(PB5));
-    setIndicators(4, true);
+    PORTB |= _BV(PB1);
+    PORTB &= uint8_t(~_BV(PB2));
+    PORTB |= 0x38; // Unused pins must survive matrix writes.
     Host::frames.clear();
     Host::capture = true;
     SREG = 0x80;
@@ -85,7 +75,7 @@ void matrix()
     CHECK((Host::frames == std::vector<std::pair<uint8_t, uint8_t>>({
         {0x0F, 0}, {0x09, 0}, {0x0B, 7}, {0x0A, 4}, {0x0C, 1},
     })));
-    CHECK(SREG == 0x80 && (PORTB & 0x11) == 0x11);
+    CHECK(SREG == 0x80 && (PORTB & 0x38) == 0x38);
 
     for (unsigned pattern = 0; pattern < 256; ++pattern) {
         uint8_t rows[8];
@@ -96,9 +86,9 @@ void matrix()
         for (uint8_t row = 0; row < 8; ++row) {
             CHECK(Host::frames[row].first == row + 1 && Host::frames[row].second == rows[row]);
         }
-        CHECK(PORTB & _BV(PB2));
-        CHECK(!(PORTB & _BV(PB5)));
-        CHECK((PORTB & 0x11) == 0x11);
+        CHECK(PORTB & _BV(PB1));
+        CHECK(!(PORTB & _BV(PB2)));
+        CHECK((PORTB & 0x38) == 0x38);
         CHECK(SREG == 0x80);
     }
     Host::frames.clear();
@@ -233,7 +223,7 @@ void sharedTransmit()
 int main()
 {
     try {
-        run("GPIO, button mapping and independent indicators", board);
+        run("GPIO and consecutive button mapping", board);
         run("MAX7219 initialization and all 256 row patterns on GPIO", matrix);
         run("Timer0, pending compare and interrupt state", clockChecks);
         run("TWI 0..80 bytes, overflow, deferred mailbox and recovery", sharedReceive);

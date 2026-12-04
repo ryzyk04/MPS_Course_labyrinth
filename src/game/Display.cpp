@@ -37,9 +37,7 @@ void Display::update(const Game &game, uint32_t now)
         first_ = false;
     }
 
-    const uint8_t difficultyMask = game.state() == State::Waiting
-        ? 0 : uint8_t(1U << game.level().difficulty);
-    Hardware::setIndicators(difficultyMask, game.alertActive(now));
+    Hardware::setAlert(game.alertActive(now));
 }
 
 } // namespace Labyrinth

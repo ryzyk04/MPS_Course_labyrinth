@@ -8,25 +8,25 @@ namespace {
 void shift(uint8_t value)
 {
     for (uint8_t i = 0; i < 8; ++i) {
-        PORTB &= uint8_t(~_BV(PB5));
+        PORTB &= uint8_t(~_BV(PB2));
         if (value & 0x80) {
-            PORTB |= _BV(PB3);
+            PORTB |= _BV(PB0);
         } else {
-            PORTB &= uint8_t(~_BV(PB3));
+            PORTB &= uint8_t(~_BV(PB0));
         }
-        // Обычный GPIO сохраняет D12 для LED, аппаратный SPI не занимает MISO.
-        PORTB |= _BV(PB5);
+        // Программная передача позволяет сгруппировать выводы на D8..D10.
+        PORTB |= _BV(PB2);
         value <<= 1;
     }
-    PORTB &= uint8_t(~_BV(PB5));
+    PORTB &= uint8_t(~_BV(PB2));
 }
 
 void send(uint8_t address, uint8_t value)
 {
-    PORTB &= uint8_t(~_BV(PB2));
+    PORTB &= uint8_t(~_BV(PB1));
     shift(address);
     shift(value);
-    PORTB |= _BV(PB2);
+    PORTB |= _BV(PB1);
 }
 
 } // namespace

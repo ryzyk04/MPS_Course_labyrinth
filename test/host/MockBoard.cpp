@@ -15,9 +15,8 @@ uint8_t readButtons() { return Mock::buttons; }
 void debugMove(uint8_t, uint8_t) {}
 void prepareTwi() { Mock::address = 0x12; }
 
-void setIndicators(uint8_t difficultyMask, bool alert)
+void setAlert(bool alert)
 {
-    Mock::difficulty = difficultyMask;
     Mock::alert = alert;
 }
 

@@ -10,7 +10,7 @@
 
 namespace Mock {
 inline uint32_t now = 0;
-inline uint8_t buttons = 0, address = 0, difficulty = 0;
+inline uint8_t buttons = 0, address = 0;
 inline bool alert = false;
 inline unsigned frameCalls = 0;
 inline std::array<uint8_t, PuzzleBus::FRAME_SIZE> reply = {};
@@ -20,7 +20,7 @@ inline std::vector<uint8_t> rows;
 inline void reset()
 {
     now = 0;
-    buttons = address = difficulty = 0;
+    buttons = address = 0;
     alert = false;
     frameCalls = 0;
     reply = {};
