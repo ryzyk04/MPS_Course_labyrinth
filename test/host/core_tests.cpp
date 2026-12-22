@@ -187,28 +187,52 @@ void movements()
 void keys()
 {
     Keys keys;
+    const uint32_t debounce = Config::BUTTON_DEBOUNCE_MS;
+
+    // Дребезг при нажатии и удержании даёт только один ход.
     keys.reset();
     CHECK(keys.update(0, 0) == Direction::None);
-    CHECK(keys.update(0xFF, 10) == Direction::Up);
-    CHECK(keys.update(1, 260) == Direction::None);
-    CHECK(keys.update(1, 261) == Direction::Up);
-    CHECK(keys.update(1, 411) == Direction::None);
-    CHECK(keys.update(1, 412) == Direction::Up);
-    CHECK(keys.update(6, 413) == Direction::Down);
-    CHECK(keys.update(4, 414) == Direction::Left);
-    CHECK(keys.update(8, 415) == Direction::Right);
-    CHECK(keys.update(0, 416) == Direction::None);
-    CHECK(keys.update(8, 417) == Direction::Right);
-    CHECK(keys.update(0xF0, 418) == Direction::None);
+    CHECK(keys.update(1, 10) == Direction::None);
+    CHECK(keys.update(0, 20) == Direction::None);
+    CHECK(keys.update(1, 30) == Direction::None);
+    CHECK(keys.update(1, 30 + debounce - 1) == Direction::None);
+    CHECK(keys.update(1, 30 + debounce) == Direction::Up);
+    CHECK(keys.update(1, 2000) == Direction::None);
+    CHECK(keys.update(0, 2001) == Direction::None);
+    CHECK(keys.update(0, 2001 + debounce - 1) == Direction::None);
+    CHECK(keys.update(1, 2001 + debounce) == Direction::None);
+    CHECK(keys.update(1, 2001 + 2 * debounce) == Direction::None);
+    CHECK(keys.update(0, 3000) == Direction::None);
+    CHECK(keys.update(0, 3000 + debounce) == Direction::None);
+    CHECK(keys.update(1, 3001 + debounce) == Direction::None);
+    CHECK(keys.update(1, 3001 + 2 * debounce) == Direction::Up);
+
+    // Одновременное нажатие даёт один приоритетный ход, отпускание — ни одного.
     keys.reset();
-    const uint32_t start = UINT32_MAX - 100;
-    CHECK(keys.update(1, start) == Direction::Up);
-    CHECK(keys.update(1, start + 250) == Direction::None);
-    CHECK(keys.update(1, start + 251) == Direction::Up);
-    CHECK(keys.update(1, start + 401) == Direction::None);
-    CHECK(keys.update(1, start + 402) == Direction::Up);
+    CHECK(keys.update(0xFF, 10) == Direction::None);
+    CHECK(keys.update(0xFF, 10 + debounce) == Direction::Up);
+    CHECK(keys.update(0xFE, 100) == Direction::None);
+    CHECK(keys.update(0xFE, 100 + debounce) == Direction::None);
+    CHECK(keys.update(0xFF, 101 + debounce) == Direction::None);
+    CHECK(keys.update(0xFF, 101 + 2 * debounce) == Direction::Up);
+
+    // Каждая кнопка фильтруется независимо от дребезга соседней.
     keys.reset();
-    CHECK(keys.update(1, start + 403) == Direction::Up);
+    CHECK(keys.update(1, 10) == Direction::None);
+    CHECK(keys.update(1, 10 + debounce) == Direction::Up);
+    CHECK(keys.update(3, 100) == Direction::None);
+    CHECK(keys.update(2, 110) == Direction::None);
+    CHECK(keys.update(3, 120) == Direction::None);
+    CHECK(keys.update(3, 100 + debounce) == Direction::Down);
+    CHECK(keys.update(3, 1000) == Direction::None);
+
+    // Переполнение millis не мешает подтверждению нажатия.
+    keys.reset();
+    const uint32_t start = UINT32_MAX - 10;
+    CHECK(keys.update(1, start) == Direction::None);
+    CHECK(keys.update(1, start + debounce - 1) == Direction::None);
+    CHECK(keys.update(1, start + debounce) == Direction::Up);
+    CHECK(keys.update(1, start + debounce + 1000) == Direction::None);
 }
 
 void displayAndWrap()
@@ -328,6 +352,19 @@ void protocolAndNode()
     }
 }
 
+// Одно физическое нажатие: устойчивое отпускание, затем устойчивое нажатие.
+void press(Application &app, Direction direction)
+{
+    Mock::buttons = 0;
+    app.update();
+    Mock::now += Config::BUTTON_DEBOUNCE_MS;
+    app.update();
+    Mock::buttons = 1U << uint8_t(direction);
+    app.update();
+    Mock::now += Config::BUTTON_DEBOUNCE_MS;
+    app.update();
+}
+
 void integration()
 {
     for (uint8_t index = 0; index < 27; ++index) {
@@ -342,10 +379,7 @@ void integration()
         const auto &maze = originalMazes[index];
         const auto path = route(index, maze.fx, maze.fy);
         for (Direction direction : path) {
-            Mock::buttons = 0; app.update();
-            Mock::buttons = 1U << uint8_t(direction);
-            app.update();
-            ++Mock::now;
+            press(app, direction);
         }
         CHECK(Mock::status().state == TestBus::SOLVED && Mock::status().errors == 0);
         Mock::now += 2000;
@@ -365,21 +399,39 @@ void integration()
     Mock::reset();
     Application app;
     app.begin();
-    Mock::buttons = 2; // Удерживаем вниз до старта: исходное немедленное нажатие.
+    Mock::buttons = 2; // Удерживаем вниз до подтверждения первого нажатия.
     Mock::deliver(1, 5, 0); // Старт (0,0).
     app.update();
+    CHECK(Mock::status().errors == 0 && !Mock::alert);
+    Mock::now += Config::BUTTON_DEBOUNCE_MS;
+    app.update();
     CHECK(Mock::status().errors == 1 && Mock::alert);
-    Mock::now = 100;
+    Mock::now += Config::ALERT_MS;
     app.update();
     CHECK(!Mock::alert && Mock::status().errors == 1);
-    Mock::now = 250;
+    Mock::now += 5000;
     app.update();
     CHECK(Mock::status().errors == 1);
-    Mock::now = 251;
+
+    // Короткое отпускание при дребезге удерживаемой кнопки не создаёт новый ход.
+    Mock::buttons = 0;
     app.update();
+    Mock::now += Config::BUTTON_DEBOUNCE_MS - 1;
+    Mock::buttons = 2;
+    app.update();
+    Mock::now += Config::BUTTON_DEBOUNCE_MS;
+    app.update();
+    CHECK(Mock::status().errors == 1);
+
+    press(app, Direction::Down);
     CHECK(Mock::status().errors == 2 && Mock::alert);
     Mock::deliver(2, 5, 0);
     app.update();
+    CHECK(Mock::status().round == 2 && Mock::status().errors == 0);
+    Mock::now += 1000;
+    app.update();
+    CHECK(Mock::status().errors == 0 && !Mock::alert);
+    press(app, Direction::Down);
     CHECK(Mock::status().round == 2 && Mock::status().errors == 1);
 }
 
@@ -394,14 +446,11 @@ void interruptAnimation()
             app.update();
             const auto &maze = originalMazes[0];
             for (Direction direction : route(0, maze.fx, maze.fy)) {
-                Mock::buttons = 0;
-                app.update();
-                Mock::buttons = 1U << uint8_t(direction);
-                app.update();
+                press(app, direction);
             }
             CHECK(Mock::status().state == TestBus::SOLVED);
             Mock::buttons = 0;
-            Mock::now = elapsed;
+            Mock::now += elapsed;
             Mock::deliver(operation == TestBus::GENERATE ? 2 : 1, 5, 0, operation);
             app.update();
             if (operation == TestBus::STOP) {
@@ -428,7 +477,7 @@ int main()
         run("all 27 maps match original walls and every adjacent edge", mazeData);
         run("all 30000 seed/difficulty combinations and invalid inputs", selection);
         run("reachable cells, four directions, boundaries and BFS solutions", movements);
-        run("button priority, repeat exact boundaries and timer wrap", keys);
+        run("button debounce, one move per press, priority and timer wrap", keys);
         run("matrix orientation, finish/win animation and alert wrap", displayAndWrap);
         run("CRC corruption, duplicate rounds, saturation, stop/reset", protocolAndNode);
         run("application solves all maps through gateway commands and buttons", integration);

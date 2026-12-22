@@ -1,4 +1,5 @@
 #include "drivers/Board.h"
+#include "drivers/Pins.h"
 
 #include <avr/io.h>
 
@@ -7,8 +8,9 @@ namespace Hardware {
 
 void prepareTwi()
 {
-    DDRC &= uint8_t(~(_BV(PC4) | _BV(PC5)));
-    PORTC |= _BV(PC4) | _BV(PC5);
+    // SDA и SCL оставляем входами с подтяжкой до запуска аппаратного TWI.
+    DDRC &= ~Pins::TWI_PINS;
+    PORTC |= Pins::TWI_PINS;
 }
 
 } // namespace Hardware

@@ -5,6 +5,8 @@
 namespace Labyrinth {
 namespace {
 
+// Каждая стена задаётся координатами двух клеток, переход между которыми запрещён.
+// PROGMEM оставляет массивы во Flash-памяти микроконтроллера и экономит SRAM.
 // EASY 1: старт (1, 2), финиш (3, 1)
 const Wall WALLS_EASY_1[] PROGMEM = {
   {1, 3, 1, 2},
@@ -859,8 +861,11 @@ const Wall WALLS_HARD_9[] PROGMEM = {
   {2, 1, 2, 0},
 };
 
+// Подставляем адрес массива стен и вычисляем количество стен при компиляции.
 #define WALLS_OF(w) w, sizeof(w) / sizeof(w[0])
 
+// Таблица уровней: размер, сложность, старт, финиш, адрес стен и их количество.
+// Первые девять уровней лёгкие, следующие девять средние, последние девять сложные.
 const Level LEVELS[] PROGMEM = {
   {4, EASY, 1, 2, 3, 1, WALLS_OF(WALLS_EASY_1)},   // EASY 1
   {4, EASY, 1, 3, 1, 0, WALLS_OF(WALLS_EASY_2)},   // EASY 2
@@ -897,6 +902,7 @@ const Level LEVELS[] PROGMEM = {
 
 bool loadLevel(uint8_t index, Level &out)
 {
+    // Проверяем индекс и копируем только описание выбранного уровня из Flash в RAM.
     if (index >= LEVEL_COUNT) {
         return false;
     }
@@ -906,6 +912,7 @@ bool loadLevel(uint8_t index, Level &out)
 
 bool readWall(const Level &level, uint8_t index, Wall &out)
 {
+    // Копируем одну стену из Flash, чтобы не хранить все стены уровня в RAM.
     if (!level.walls || index >= level.wallCount) {
         return false;
     }

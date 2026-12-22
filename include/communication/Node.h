@@ -4,10 +4,11 @@
 
 namespace Labyrinth {
 
+// Действия приложения, полученные из команд ведущего устройства.
 enum class Action : uint8_t { None, NewGame, Halt };
 
-// Тонкая связь игровой модели с общей библиотекой.
-// Только библиотека владеет TWI_vect и кодирует пакеты.
+// Связывает игровое состояние с общей библиотекой протокола PuzzleBus.
+// Библиотека обслуживает регистры TWI, прерывание TWI_vect и кодирование пакетов.
 class Node {
 public:
     Node() : node_(PuzzleBus::PuzzleType::Labyrinth), bus_(node_) {}
@@ -22,8 +23,8 @@ public:
     const PuzzleBus::Status &status() const { return node_.status(); }
 
 private:
-    PuzzleBus::PuzzleNode node_;
-    PuzzleBus::AvrTwiNode bus_;
+    PuzzleBus::PuzzleNode node_; // Состояние задания и обработка команд протокола.
+    PuzzleBus::AvrTwiNode bus_;   // Аппаратный обмен I²C в режиме ведомого.
 };
 
 } // namespace Labyrinth

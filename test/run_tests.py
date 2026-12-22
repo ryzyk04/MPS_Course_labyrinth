@@ -30,11 +30,14 @@ def main():
                        check=True, timeout=120)
         subprocess.run([str(exe)], check=True, timeout=120)
 
-    build_and_run("core", [
-        "test/host/core_tests.cpp", "test/host/MockBoard.cpp", "src/Application.cpp",
+    game_sources = [
+        "test/host/MockBoard.cpp", "src/Application.cpp",
         "src/communication/Node.cpp", "src/game/Maze.cpp", "src/game/Game.cpp",
         "src/game/Keys.cpp", "src/game/Display.cpp", "src/mazes/Levels.cpp",
-    ])
+    ]
+    build_and_run("core", ["test/host/core_tests.cpp", *game_sources])
+    build_and_run("standalone", ["test/host/standalone_tests.cpp", *game_sources],
+                  ["-DLABYRINTH_STANDALONE"])
     build_and_run("hardware", [
         "test/host/hardware_tests.cpp", "src/drivers/Board.cpp",
         "src/drivers/Clock.cpp", "src/drivers/TwiPins.cpp", "src/drivers/Max7219.cpp",

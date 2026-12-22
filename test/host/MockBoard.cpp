@@ -10,8 +10,14 @@ void beginBoard() {}
 void beginClock() {}
 void beginMatrix() {}
 uint32_t millis() { Mock::pump(); return Mock::now; }
-uint32_t micros() { return Mock::now * 1000; }
 uint8_t readButtons() { return Mock::buttons; }
+uint32_t randomStartupValue() { return Mock::startupRandomValue; }
+void debugRound(uint16_t seed, uint8_t difficulty)
+{
+    ++Mock::roundReports;
+    Mock::reportedSeed = seed;
+    Mock::reportedDifficulty = difficulty;
+}
 void debugMove(uint8_t, uint8_t) {}
 void prepareTwi() { Mock::address = 0x12; }
 

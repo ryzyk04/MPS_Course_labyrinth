@@ -97,6 +97,50 @@ void matrix()
     Host::capture = false;
 }
 
+void alertLed()
+{
+    const uint8_t direction = DDRD;
+    // Проверяем включение и выключение D7 для всех состояний остальных семи битов PORTD.
+    for (uint8_t port = 0; port < 128; ++port) {
+        PORTD = port;
+        setAlert(true);
+        CHECK(PORTD == (port | (1 << PD7)));
+        setAlert(false);
+        CHECK(PORTD == port);
+        CHECK(DDRD == direction);
+    }
+}
+
+void roundSerialOutput()
+{
+    UCSR0A |= (1 << UDRE0); // Буфер передатчика готов принимать байты.
+    UDR0.bytes.clear();
+    debugRound(0, 0);
+    debugRound(7, 1);
+    debugRound(9999, 2);
+    CHECK(std::string(UDR0.bytes.begin(), UDR0.bytes.end()) ==
+          "seed=0000 difficulty=0\r\n"
+          "seed=0007 difficulty=1\r\n"
+          "seed=9999 difficulty=2\r\n");
+}
+
+void startupNoise()
+{
+    DDRC = 0xFF;
+    PORTC = 0xFF;
+    ADCSRA.sampleBase = 17;
+    ADCSRA.conversions = 0;
+    const uint32_t first = randomStartupValue();
+    CHECK(DDRC == 0xF0 && PORTC == 0xF0);
+    CHECK(ADCSRA.conversions == 32 && ADCSRA == 0);
+    CHECK(ADMUX == ((1 << REFS0) | 3));
+
+    ADCSRA.sampleBase = 251;
+    ADCSRA.conversions = 0;
+    CHECK(randomStartupValue() != first);
+    CHECK(ADCSRA.conversions == 32 && ADCSRA == 0);
+}
+
 void clockChecks()
 {
     TIFR0.raise(0xFF);
@@ -105,18 +149,12 @@ void clockChecks()
     CHECK(TCCR0A == _BV(WGM01) && TCCR0B == (_BV(CS01) | _BV(CS00)));
     CHECK(!(TIFR0 & _BV(OCF0A)));
     const uint32_t base = millis();
-    TCNT0 = 249;
-    CHECK(micros() == base * 1000 + 996);
-    TCNT0 = 2;
-    TIFR0.raise(_BV(OCF0A));
-    CHECK(micros() == (base + 1) * 1000 + 8);
-    TIFR0 = _BV(OCF0A);
     TIMER0_COMPA_vect();
     CHECK(millis() == base + 1);
 
     for (uint8_t saved : {uint8_t(0), uint8_t(0x80)}) {
         SREG = saved;
-        (void)millis(); (void)micros();
+        (void)millis();
         CHECK(SREG == saved);
     }
     SREG = 0x80;
@@ -224,8 +262,11 @@ int main()
 {
     try {
         run("GPIO and consecutive button mapping", board);
+        run("red LED on D7 preserves other GPIO pins", alertLed);
+        run("UART round parameters and four-digit seed formatting", roundSerialOutput);
+        run("startup random value depends on ADC samples", startupNoise);
         run("MAX7219 initialization and all 256 row patterns on GPIO", matrix);
-        run("Timer0, pending compare and interrupt state", clockChecks);
+        run("Timer0, millisecond counter and interrupt state", clockChecks);
         run("TWI 0..80 bytes, overflow, deferred mailbox and recovery", sharedReceive);
         run("TWI snapshots, partial/oversized reads and repeated START", sharedTransmit);
         std::cout << cases << " groups, " << checks << " checks\n";

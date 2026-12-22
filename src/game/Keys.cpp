@@ -5,34 +5,41 @@ namespace Labyrinth {
 
 void Keys::reset()
 {
-    last_ = Direction::None;
-    pressedAt_ = repeatedAt_ = 0;
+    // Начинаем с отпущенных кнопок и сбрасываем таймеры антидребезга.
+    rawMask_ = stableMask_ = 0;
+    for (uint32_t &time : changedAt_) {
+        time = 0;
+    }
 }
 
 Direction Keys::update(uint8_t pressedMask, uint32_t now)
 {
-    Direction key = Direction::None;
-    for (uint8_t i = 0; i < 4; ++i) {
-        if (pressedMask & (1U << i)) {
-            key = Direction(i);
-            break;
+    // Выделяем биты кнопок, которые изменили состояние с прошлого опроса.
+    const uint8_t changed = pressedMask ^ rawMask_;
+    rawMask_ = pressedMask;
+
+    Direction direction = Direction::None;
+    for (uint8_t i = 0; i < BUTTON_COUNT; ++i) {
+        const uint8_t button = (1 << i);
+
+        // При каждом изменении входа заново начинаем отсчёт антидребезга.
+        if (changed & button) {
+            changedAt_[i] = now;
+            continue;
+        }
+
+        // Подтверждаем новое состояние только после устойчивого сигнала.
+        if (((rawMask_ ^ stableMask_) & button) &&
+            uint32_t(now - changedAt_[i]) >= Config::BUTTON_DEBOUNCE_MS) {
+            stableMask_ ^= button;
+
+            // Ход выполняем при подтверждённом нажатии. Отпускание разрешает следующее.
+            if ((stableMask_ & button) && direction == Direction::None) {
+                direction = Direction(i);
+            }
         }
     }
-
-    if (key != last_) {
-        last_ = key;
-        pressedAt_ = repeatedAt_ = now;
-        return key;
-    }
-
-    // Строгое > сохраняет прежнюю границу начала и частоты повторов.
-    if (key != Direction::None &&
-        uint32_t(now - pressedAt_) > Config::REPEAT_DELAY_MS &&
-        uint32_t(now - repeatedAt_) > Config::REPEAT_RATE_MS) {
-        repeatedAt_ = now;
-        return key;
-    }
-    return Direction::None;
+    return direction;
 }
 
 } // namespace Labyrinth
